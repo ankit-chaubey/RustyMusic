@@ -1,0 +1,22 @@
+[package]
+name = "rustymusic"
+version = "0.1.0"
+edition = "2024"
+description = "Telegram voice chat music userbot with optional bot front end"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+ferogram = { version = "=0.6.8", features = ["parsers"] }
+tgcalls = "=0.4.0-beta4"
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dotenvy = "0.15"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
