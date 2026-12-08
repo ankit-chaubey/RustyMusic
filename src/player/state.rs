@@ -1,6 +1,7 @@
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use super::track::Track;
+use super::track::{Kind, Track};
 
 pub const LIMIT: usize = 2;
 const GRACE: Duration = Duration::from_secs(2);
@@ -11,13 +12,31 @@ pub enum Place {
     Next,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Step {
+    Ignore,
+    Replay,
+    Play,
+    Wait,
+    Finish,
+}
+
+pub struct Entry {
+    pub query: String,
+    pub kind: Kind,
+    pub by: String,
+}
+
 #[derive(Default)]
 pub struct Slot {
     pub now: Option<Track>,
     pub next: Option<Track>,
     pub pending: usize,
     pub paused: bool,
+    pub looping: bool,
+    pub watching: bool,
     pub started: Option<Instant>,
+    pub backlog: VecDeque<Entry>,
 }
 
 impl Slot {
@@ -27,6 +46,10 @@ impl Slot {
 
     pub fn full(&self) -> bool {
         self.used() >= LIMIT
+    }
+
+    pub fn busy(&self) -> bool {
+        self.pending > 0 || !self.backlog.is_empty()
     }
 
     pub fn put(&mut self, track: Track) -> Place {
@@ -52,13 +75,27 @@ impl Slot {
     pub fn settled(&self) -> bool {
         self.now.is_some() && self.started.is_some_and(|t| t.elapsed() > GRACE)
     }
+
+    pub fn step(&mut self) -> Step {
+        if !self.settled() {
+            return Step::Ignore;
+        }
+        if self.looping {
+            self.started = Some(Instant::now());
+            return Step::Replay;
+        }
+        match (self.advance(), self.busy()) {
+            (true, _) => Step::Play,
+            (false, true) => Step::Wait,
+            (false, false) => Step::Finish,
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::media::Fetched;
-    use crate::player::track::Kind;
 
     fn track(name: &str) -> Track {
         let f = Fetched {
@@ -68,6 +105,19 @@ mod tests {
             link: None,
         };
         Track::new(f, Kind::Audio, "t".into())
+    }
+
+    fn entry() -> Entry {
+        Entry {
+            query: "q".into(),
+            kind: Kind::Audio,
+            by: "t".into(),
+        }
+    }
+
+    fn aged(mut slot: Slot) -> Slot {
+        slot.started = Instant::now().checked_sub(Duration::from_secs(5));
+        slot
     }
 
     #[test]
@@ -98,5 +148,39 @@ mod tests {
         assert_eq!(slot.now.as_ref().unwrap().info.title, "b");
         assert!(!slot.advance());
         assert!(slot.now.is_none());
+    }
+
+    #[test]
+    fn step_ignores_fresh_streams() {
+        let mut slot = Slot::default();
+        slot.put(track("a"));
+        slot.started = Some(Instant::now());
+        assert_eq!(slot.step(), Step::Ignore);
+    }
+
+    #[test]
+    fn step_replays_when_looping() {
+        let mut slot = Slot::default();
+        slot.put(track("a"));
+        slot.looping = true;
+        let mut slot = aged(slot);
+        assert_eq!(slot.step(), Step::Replay);
+        assert_eq!(slot.now.as_ref().unwrap().info.title, "a");
+    }
+
+    #[test]
+    fn step_plays_next_then_waits_then_finishes() {
+        let mut slot = Slot::default();
+        slot.put(track("a"));
+        slot.put(track("b"));
+        let mut slot = aged(slot);
+        assert_eq!(slot.step(), Step::Play);
+        slot.backlog.push_back(entry());
+        let mut slot = aged(slot);
+        assert_eq!(slot.step(), Step::Wait);
+        slot.backlog.clear();
+        slot.put(track("c"));
+        let mut slot = aged(slot);
+        assert_eq!(slot.step(), Step::Finish);
     }
 }

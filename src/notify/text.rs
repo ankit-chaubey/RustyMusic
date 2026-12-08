@@ -1,6 +1,10 @@
+use super::lang::{Words, fill};
+use crate::media::lyrics::Lyrics;
 use crate::player::track::{Brief, Kind};
-use crate::player::{LIMIT, Status};
+use crate::player::{LIMIT, Reason, Status};
 use crate::util::time::clock;
+
+const LYRICS_CAP: usize = 3500;
 
 pub fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -19,79 +23,110 @@ fn title(b: &Brief) -> String {
     }
 }
 
-fn kind(b: &Brief) -> &'static str {
-    match b.kind {
-        Kind::Audio => "audio",
-        Kind::Video => "video",
+fn kind(w: &Words, b: &Brief) -> &'static str {
+    match (b.live, b.kind) {
+        (true, _) => w.live,
+        (_, Kind::Audio) => w.audio,
+        (_, Kind::Video) => w.video,
     }
 }
 
 fn length(b: &Brief) -> String {
-    b.length.map_or_else(|| "unknown".into(), clock)
+    b.length.map_or_else(|| "-".into(), clock)
 }
 
-pub fn playing(b: &Brief) -> String {
+pub fn playing(w: &Words, b: &Brief) -> String {
     format!(
-        "Now playing ({})\n{}\nLength: {}\nRequested by: {}",
-        kind(b),
+        "{} ({})\n{}\n{}: {}\n{}: {}",
+        w.now,
+        kind(w, b),
         title(b),
+        w.length,
         length(b),
+        w.by,
         esc(&b.by)
     )
 }
 
-pub fn queued(b: &Brief) -> String {
+pub fn queued(w: &Words, b: &Brief) -> String {
     format!(
-        "Queued next ({})\n{}\nLength: {}",
-        kind(b),
+        "{} ({})\n{}\n{}: {}",
+        w.queued,
+        kind(w, b),
         title(b),
+        w.length,
         length(b)
     )
 }
 
-pub fn status(s: &Status) -> String {
-    let state = if s.paused { "Paused" } else { "Playing" };
-    let total = s.now.length.map_or_else(|| "?".into(), clock);
-    let next = s.next.as_ref().map_or_else(|| "nothing".into(), title);
-    let used = 1 + s.next.is_some() as usize;
-    format!(
-        "{state} ({})\n{}\n{} / {total}\nNext: {next}\nQueue: {used}/{LIMIT}",
-        kind(&s.now),
+pub fn status(w: &Words, s: &Status) -> String {
+    let state = if s.paused { w.paused } else { w.playing };
+    let next = s.next.as_ref().map_or_else(|| w.nothing.to_owned(), title);
+    let used = (1 + s.next.is_some() as usize).to_string();
+    let mut out = format!(
+        "{state} ({})\n{}\n{} / {}\n{}: {next}\n{}",
+        kind(w, &s.now),
         title(&s.now),
         clock(s.elapsed),
-    )
+        length(&s.now),
+        w.next,
+        fill(w.queue_size, &[&used, &LIMIT.to_string()]),
+    );
+    if s.backlog > 0 {
+        out += &format!("\n{}", fill(w.backlog, &[&s.backlog.to_string()]));
+    }
+    if s.looping {
+        out += &format!("\n{}", w.looping);
+    }
+    out
 }
 
-pub fn idle() -> String {
-    format!("Queue is empty (0/{LIMIT})")
+pub fn idle(w: &Words) -> String {
+    fill(w.idle, &[&LIMIT.to_string()])
 }
 
-pub fn full() -> String {
-    format!("Queue is full ({LIMIT}/{LIMIT}). Wait for the current song or skip it.")
+pub fn full(w: &Words) -> String {
+    fill(w.full, &[&LIMIT.to_string()])
 }
 
-pub fn fetching() -> String {
-    "Downloading...".into()
+pub fn failed(w: &Words, e: &anyhow::Error) -> String {
+    format!("{}: {}", w.failed, esc(&format!("{e:#}")))
 }
 
-pub fn done() -> String {
-    "Queue finished, left the voice chat.".into()
+pub fn usage(w: &Words, p: char) -> String {
+    fill(w.usage, &[&p.to_string()])
 }
 
-pub fn failed(e: &anyhow::Error) -> String {
-    format!("Failed: {}", esc(&format!("{e:#}")))
+pub fn help(w: &Words, p: char) -> String {
+    fill(w.help, &[&p.to_string()])
 }
 
-pub fn usage(p: char) -> String {
-    format!("Reply to an audio or video file, or send a name or link: {p}play song name")
+pub fn reason(w: &Words, r: &Reason) -> String {
+    match r {
+        Reason::Idle => w.nothing_playing.into(),
+        Reason::NotPaused => w.not_paused.into(),
+        Reason::AlreadyPaused => w.already_paused.into(),
+        Reason::Live => w.live_seek.into(),
+        Reason::BadTime => w.bad_time.into(),
+        Reason::BadVolume => w.bad_volume.into(),
+        Reason::Call(msg) => format!("{}: {}", w.failed, esc(msg)),
+    }
 }
 
-pub fn groups_only() -> String {
-    "Voice chats work in supergroups and channels only.".into()
-}
-
-pub fn help(p: char) -> String {
+pub fn lyrics(l: &Lyrics) -> String {
+    let mut body = String::new();
+    for line in l.text.lines() {
+        if body.len() + line.len() > LYRICS_CAP {
+            body.push_str("...");
+            break;
+        }
+        body.push_str(line);
+        body.push('\n');
+    }
     format!(
-        "{p}play name, link or reply to a file\n{p}vplay same, with video\n{p}pause\n{p}resume\n{p}skip\n{p}stop\n{p}queue\n{p}ping"
+        "<b>{} - {}</b>\n\n{}",
+        esc(&l.artist),
+        esc(&l.title),
+        esc(body.trim_end())
     )
 }

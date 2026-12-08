@@ -1,3 +1,4 @@
+pub mod lang;
 pub mod text;
 
 use ferogram::{Client, InputMessage};

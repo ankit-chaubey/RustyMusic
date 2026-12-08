@@ -1,4 +1,4 @@
-use ferogram::tl::enums::Peer;
+use ferogram::tl::enums::{Peer, ReplyMarkup};
 use ferogram::update::IncomingMessage;
 use ferogram::{Client, InputMessage};
 
@@ -11,17 +11,32 @@ pub struct Say {
 
 impl Say {
     pub fn new(client: &Client, msg: &IncomingMessage) -> Option<Self> {
-        Some(Self {
+        Some(Self::at(client, msg.peer_id()?.clone(), msg.id()))
+    }
+
+    pub fn at(client: &Client, peer: Peer, to: i32) -> Self {
+        Self {
             client: client.clone(),
-            peer: msg.peer_id()?.clone(),
-            to: msg.id(),
-        })
+            peer,
+            to,
+        }
     }
 
     pub async fn send(&self, html: impl AsRef<str>) -> Option<IncomingMessage> {
-        let msg = InputMessage::html(html)
-            .reply_to(Some(self.to))
-            .no_webpage(true);
+        self.deliver(InputMessage::html(html)).await
+    }
+
+    pub async fn keyboard(
+        &self,
+        html: impl AsRef<str>,
+        markup: ReplyMarkup,
+    ) -> Option<IncomingMessage> {
+        self.deliver(InputMessage::html(html).reply_markup(markup))
+            .await
+    }
+
+    async fn deliver(&self, msg: InputMessage) -> Option<IncomingMessage> {
+        let msg = msg.reply_to(Some(self.to)).no_webpage(true);
         match self.client.send_message(self.peer.clone(), msg).await {
             Ok(sent) => Some(sent),
             Err(e) => {

@@ -4,21 +4,20 @@ use anyhow::Result;
 use tgcalls::{Media, Source};
 
 use super::Player;
-use super::state::Slot;
 use super::track::{Kind, Track};
 use crate::notify::text;
 
 impl Player {
-    fn source(&self, track: &Track) -> Source {
-        let source =
-            Media::file(track.path.to_string_lossy().into_owned()).audio(self.quality.audio);
+    pub(super) fn source(&self, track: &Track) -> Source {
+        let q = self.cfg.quality;
+        let source = Media::file(track.src.clone()).audio(q.audio);
         match track.info.kind {
             Kind::Audio => source.audio_only(),
-            Kind::Video => source.video(self.quality.video),
+            Kind::Video => source.video(q.video),
         }
     }
 
-    async fn start(&self, chat: i64) -> Result<()> {
+    async fn start(&self, chat: i64, announce: bool) -> Result<()> {
         let (source, brief) = {
             let mut map = self.chats.lock().unwrap();
             let Some(slot) = map.get_mut(&chat) else {
@@ -33,18 +32,34 @@ impl Player {
             out
         };
         self.calls.play(chat, source).await?;
-        tracing::info!(chat, title = %brief.title, kind = ?brief.kind, "playing");
-        self.notify.say(chat, text::playing(&brief)).await;
+        tracing::info!(chat, title = %brief.title, kind = ?brief.kind, live = brief.live, "playing");
+        if announce {
+            self.notify
+                .say(chat, text::playing(self.words(chat), &brief))
+                .await;
+        }
+        self.lonely(chat);
         Ok(())
     }
 
     pub(super) async fn begin(&self, chat: i64) {
+        self.run(chat, true).await;
+    }
+
+    pub(super) async fn replay(&self, chat: i64) {
+        self.run(chat, false).await;
+    }
+
+    async fn run(&self, chat: i64, mut announce: bool) {
         loop {
-            let Err(e) = self.start(chat).await else {
+            let Err(e) = self.start(chat, announce).await else {
                 return;
             };
             tracing::warn!(chat, "start failed: {e:#}");
-            self.notify.say(chat, text::failed(&e)).await;
+            self.notify
+                .say(chat, text::failed(self.words(chat), &e))
+                .await;
+            announce = true;
             if !self.advance(chat) {
                 self.finish(chat).await;
                 return;
@@ -53,11 +68,8 @@ impl Player {
     }
 
     pub(super) fn advance(&self, chat: i64) -> bool {
-        self.chats
-            .lock()
-            .unwrap()
-            .get_mut(&chat)
-            .is_some_and(Slot::advance)
+        let mut map = self.chats.lock().unwrap();
+        map.get_mut(&chat).is_some_and(|slot| slot.advance())
     }
 
     pub(super) async fn end(&self, chat: i64) {
@@ -70,6 +82,8 @@ impl Player {
     pub(super) async fn finish(&self, chat: i64) {
         self.end(chat).await;
         tracing::info!(chat, "queue empty, left call");
-        self.notify.say(chat, text::done()).await;
+        self.notify
+            .say(chat, self.words(chat).done.to_owned())
+            .await;
     }
 }

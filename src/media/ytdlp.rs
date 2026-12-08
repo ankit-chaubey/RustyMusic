@@ -27,44 +27,49 @@ struct Done {
     filepath: Option<PathBuf>,
 }
 
+pub(super) fn base(dl: &Dl) -> Command {
+    let mut cmd = Command::new(&dl.bin);
+    cmd.args(["--no-warnings", "--quiet"]);
+    if let Some(cookies) = &dl.cookies {
+        cmd.arg("--cookies").arg(cookies);
+    }
+    cmd.stdin(Stdio::null()).kill_on_drop(true);
+    cmd
+}
+
+pub(super) async fn exec(dl: &Dl, mut cmd: Command, limit: Duration) -> Result<String> {
+    let out = timeout(limit, cmd.output())
+        .await
+        .map_err(|_| anyhow!("timed out after {}s", limit.as_secs()))?
+        .with_context(|| format!("cannot run {}", dl.bin))?;
+    if !out.status.success() {
+        bail!("{}", last_line(&String::from_utf8_lossy(&out.stderr)));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 pub async fn fetch(dl: &Dl, query: &str, kind: Kind) -> Result<Fetched> {
     let target = match query.starts_with("http") {
         true => query.to_owned(),
         false => format!("ytsearch1:{query}"),
     };
-    let mut cmd = Command::new(&dl.bin);
-    cmd.args([
-        "--no-playlist",
-        "--no-warnings",
-        "--quiet",
-        "--no-simulate",
-        "-j",
-    ])
-    .args([
-        "--concurrent-fragments",
-        "4",
-        "--merge-output-format",
-        "mkv",
-    ])
-    .arg("--match-filter")
-    .arg(format!("!is_live & duration<=?{}", dl.max_len))
-    .arg("-f")
-    .arg(format(kind, dl.height))
-    .arg("-o")
-    .arg(dl.dir.join(format!("%(id)s.{}.%(ext)s", uniq())));
-    if let Some(cookies) = &dl.cookies {
-        cmd.arg("--cookies").arg(cookies);
-    }
-    cmd.arg(&target).stdin(Stdio::null()).kill_on_drop(true);
-    let out = timeout(dl.timeout, cmd.output())
-        .await
-        .map_err(|_| anyhow!("download timed out after {}s", dl.timeout.as_secs()))?
-        .with_context(|| format!("cannot run {}", dl.bin))?;
-    if !out.status.success() {
-        bail!("{}", last_line(&String::from_utf8_lossy(&out.stderr)));
-    }
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let line = stdout.lines().rev().find(|l| l.starts_with('{'));
+    let mut cmd = base(dl);
+    cmd.args(["--no-playlist", "--no-simulate", "-j"])
+        .args([
+            "--concurrent-fragments",
+            "4",
+            "--merge-output-format",
+            "mkv",
+        ])
+        .arg("--match-filter")
+        .arg(format!("!is_live & duration<=?{}", dl.max_len))
+        .arg("-f")
+        .arg(format(kind, dl.height))
+        .arg("-o")
+        .arg(dl.dir.join(format!("%(id)s.{}.%(ext)s", uniq())))
+        .arg(&target);
+    let out = exec(dl, cmd, dl.timeout).await?;
+    let line = out.lines().rev().find(|l| l.starts_with('{'));
     let Some(line) = line else {
         bail!("nothing downloaded, it may be live or too long")
     };

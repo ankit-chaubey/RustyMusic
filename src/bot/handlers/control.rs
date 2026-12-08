@@ -1,40 +1,84 @@
-use anyhow::Result;
-
-use crate::bot::Ctx;
-use crate::bot::say::Say;
+use crate::bot::req::Req;
+use crate::notify::lang::fill;
 use crate::notify::text;
-use crate::player::Skip;
+use crate::player::{Reason, Skip};
+use crate::util::time::{self, clock};
 
-fn reply(result: Result<()>, ok: &str) -> String {
+fn line(r: &Req<'_>, result: Result<(), Reason>, ok: &str) -> String {
     match result {
-        Ok(()) => ok.into(),
-        Err(e) => text::failed(&e),
+        Ok(()) => ok.to_owned(),
+        Err(e) => text::reason(r.w(), &e),
     }
 }
 
-pub async fn pause(ctx: &Ctx, say: &Say, chat: i64) {
-    say.text(reply(ctx.player.pause(chat).await, "Paused"))
-        .await;
+pub async fn pause(r: &Req<'_>) {
+    let result = r.ctx.player.pause(r.chat).await;
+    r.say.text(line(r, result, r.w().paused_ok)).await;
 }
 
-pub async fn resume(ctx: &Ctx, say: &Say, chat: i64) {
-    say.text(reply(ctx.player.resume(chat).await, "Resumed"))
-        .await;
+pub async fn resume(r: &Req<'_>) {
+    let result = r.ctx.player.resume(r.chat).await;
+    r.say.text(line(r, result, r.w().resumed_ok)).await;
 }
 
-pub async fn skip(ctx: &Ctx, say: &Say, chat: i64) {
-    let line = match ctx.player.skip(chat).await {
-        Skip::Next => "Skipped",
-        Skip::Last => "Skipped, queue finished, left the voice chat",
-        Skip::Idle => "Nothing is playing",
+pub async fn skip(r: &Req<'_>) {
+    let w = r.w();
+    let out = match r.ctx.player.skip(r.chat).await {
+        Skip::Next => w.skipped,
+        Skip::Last => w.skipped_last,
+        Skip::Idle => w.nothing_playing,
     };
-    say.text(line).await;
+    r.say.text(out).await;
 }
 
-pub async fn stop(ctx: &Ctx, say: &Say, chat: i64) {
-    let line = match ctx.player.stop(chat).await {
-        true => "Stopped and left the voice chat",
-        false => "Nothing is playing",
+pub async fn stop(r: &Req<'_>) {
+    let w = r.w();
+    let out = match r.ctx.player.stop(r.chat).await {
+        true => w.stopped,
+        false => w.nothing_playing,
     };
-    say.text(line).await;
+    r.say.text(out).await;
+}
+
+pub async fn looping(r: &Req<'_>) {
+    let w = r.w();
+    let to = match r.arg.to_ascii_lowercase().as_str() {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    };
+    let out = match r.ctx.player.looping(r.chat, to) {
+        Ok(true) => w.loop_on.to_owned(),
+        Ok(false) => w.loop_off.to_owned(),
+        Err(e) => text::reason(w, &e),
+    };
+    r.say.text(out).await;
+}
+
+pub async fn seek(r: &Req<'_>) {
+    let w = r.w();
+    let Some(jump) = time::jump(r.arg) else {
+        return r.say.text(w.bad_time).await;
+    };
+    let out = match r.ctx.player.seek(r.chat, jump).await {
+        Ok(at) => fill(w.seeked, &[&clock(at)]),
+        Err(e) => text::reason(w, &e),
+    };
+    r.say.text(out).await;
+}
+
+pub async fn volume(r: &Req<'_>) {
+    let w = r.w();
+    let Ok(percent) = r.arg.parse::<u32>() else {
+        return r.say.text(w.bad_volume).await;
+    };
+    let user = match r.msg.get_reply().await {
+        Ok(Some(reply)) => reply.sender_user_id(),
+        _ => None,
+    };
+    let out = match r.ctx.player.volume(r.chat, user, percent).await {
+        Ok(()) => fill(w.volume_ok, &[&percent.to_string()]),
+        Err(e) => text::reason(w, &e),
+    };
+    r.say.text(out).await;
 }

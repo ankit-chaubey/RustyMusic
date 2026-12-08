@@ -1,4 +1,7 @@
+pub mod flat;
+pub mod live;
 pub mod local;
+pub mod lyrics;
 pub mod ytdlp;
 
 use std::path::{Path, PathBuf};

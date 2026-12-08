@@ -40,7 +40,7 @@ impl Drop for Ticket {
         let mut map = self.player.chats.lock().unwrap();
         if let Some(slot) = map.get_mut(&self.chat) {
             slot.pending = slot.pending.saturating_sub(1);
-            if slot.used() == 0 {
+            if slot.used() == 0 && slot.backlog.is_empty() {
                 map.remove(&self.chat);
             }
         }

@@ -5,6 +5,7 @@ mod config;
 mod media;
 mod notify;
 mod player;
+mod settings;
 mod util;
 
 #[tokio::main]

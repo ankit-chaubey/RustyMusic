@@ -9,32 +9,43 @@ use crate::config::{Config, Mode};
 use crate::media;
 use crate::notify::Notifier;
 use crate::player::Player;
+use crate::settings::Settings;
 
 pub async fn run(cfg: Config) -> Result<()> {
+    let cfg = Arc::new(cfg);
     tracing::info!(mode = ?cfg.mode, prefixes = ?cfg.prefixes, "starting rustymusic");
     tokio::fs::create_dir_all(&cfg.dl.dir).await?;
     media::sweep(&cfg.dl.dir);
 
     let clients = Clients::connect(&cfg).await?;
-    identify("userbot", &clients.user).await;
+    let me = clients.user.get_me().await?;
+    tracing::info!(id = me.id, username = ?me.username, "userbot signed in");
     if let Some(bot) = &clients.bot {
-        identify("bot", bot).await;
+        announce(bot).await;
     }
     if cfg.bot.is_some() && cfg.sudo.is_empty() && !cfg.public {
         tracing::warn!("bot mode with no SUDO_IDS and PUBLIC=false, nobody can run commands");
     }
 
+    let settings = Arc::new(Settings::load(cfg.settings.clone()));
     let notify = Notifier::new(clients.front().clone());
-    let player = Player::new(clients.user.clone(), notify, cfg.quality, &cfg.bins);
+    let player = Player::new(
+        clients.user.clone(),
+        notify,
+        cfg.clone(),
+        settings.clone(),
+        me.id,
+    );
     if cfg.mode == Mode::Dual {
-        drain(clients.user.clone());
+        feed(clients.user.clone(), player.clone());
     }
 
-    let ctx = Arc::new(Ctx {
-        client: clients.front().clone(),
-        player: player.clone(),
-        cfg: Arc::new(cfg),
-    });
+    let ctx = Arc::new(Ctx::new(
+        cfg,
+        player.clone(),
+        clients.front().clone(),
+        settings,
+    ));
     let listener = tokio::spawn(bot::run(ctx));
     tokio::select! {
         _ = tokio::signal::ctrl_c() => tracing::info!("shutting down"),
@@ -44,16 +55,18 @@ pub async fn run(cfg: Config) -> Result<()> {
     Ok(())
 }
 
-async fn identify(role: &str, client: &Client) {
+async fn announce(client: &Client) {
     match client.get_me().await {
-        Ok(me) => tracing::info!(role, id = me.id, username = ?me.username, "signed in"),
-        Err(e) => tracing::warn!(role, "get_me failed: {e}"),
+        Ok(me) => tracing::info!(id = me.id, username = ?me.username, "bot signed in"),
+        Err(e) => tracing::warn!("bot get_me failed: {e}"),
     }
 }
 
-fn drain(client: Client) {
+fn feed(client: Client, player: Player) {
     tokio::spawn(async move {
         let mut stream = client.stream_updates();
-        while stream.next().await.is_some() {}
+        while let Some(update) = stream.next().await {
+            player.feed(update).await;
+        }
     });
 }

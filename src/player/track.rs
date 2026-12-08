@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::media::Fetched;
@@ -16,30 +15,53 @@ pub struct Brief {
     pub by: String,
     pub length: Option<Duration>,
     pub link: Option<String>,
+    pub live: bool,
 }
 
 pub struct Track {
-    pub path: PathBuf,
+    pub src: String,
+    pub temp: bool,
     pub info: Brief,
 }
 
 impl Track {
     pub fn new(f: Fetched, kind: Kind, by: String) -> Self {
+        let info = Brief {
+            title: f.title,
+            kind,
+            by,
+            length: f.length,
+            link: f.link,
+            live: false,
+        };
         Self {
-            path: f.path,
-            info: Brief {
-                title: f.title,
-                kind,
-                by,
-                length: f.length,
-                link: f.link,
-            },
+            src: f.path.to_string_lossy().into_owned(),
+            temp: true,
+            info,
+        }
+    }
+
+    pub fn live(src: String, link: String, title: String, by: String) -> Self {
+        let info = Brief {
+            title,
+            kind: Kind::Audio,
+            by,
+            length: None,
+            link: Some(link),
+            live: true,
+        };
+        Self {
+            src,
+            temp: false,
+            info,
         }
     }
 }
 
 impl Drop for Track {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        if self.temp {
+            let _ = std::fs::remove_file(&self.src);
+        }
     }
 }

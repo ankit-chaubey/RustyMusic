@@ -31,6 +31,7 @@ pub struct Dl {
     pub max_len: u64,
     pub timeout: Duration,
     pub height: u32,
+    pub playlist_max: usize,
 }
 
 pub struct Bins {
@@ -51,6 +52,9 @@ pub struct Config {
     pub quality: Quality,
     pub bins: Bins,
     pub log: String,
+    pub settings: PathBuf,
+    pub lyrics: String,
+    pub alone: Duration,
 }
 
 impl Config {
@@ -91,6 +95,7 @@ impl Config {
                 max_len: env::parse("MAX_DURATION", 10_800),
                 timeout: Duration::from_secs(env::parse("DOWNLOAD_TIMEOUT", 300)),
                 height: quality.height,
+                playlist_max: env::parse("PLAYLIST_MAX", 50),
             },
             quality,
             bins: Bins {
@@ -98,6 +103,10 @@ impl Config {
                 ffprobe: env::get("FFPROBE_BIN").unwrap_or_else(|| "ffprobe".into()),
             },
             log: env::get("LOG_LEVEL").unwrap_or_else(|| "info".into()),
+            settings: env::path("SETTINGS_FILE", "settings.json"),
+            lyrics: env::get("LYRICS_URL")
+                .unwrap_or_else(|| "https://lrclib.net/api/search".into()),
+            alone: Duration::from_secs(env::parse("ALONE_SECS", 60)),
         })
     }
 }

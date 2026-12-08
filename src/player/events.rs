@@ -1,12 +1,7 @@
-use tgcalls::{Event, GroupEvent};
+use tgcalls::{Event, GroupEvent, ParticipantAction};
 
 use super::Player;
-
-enum Step {
-    Ignore,
-    Play,
-    Finish,
-}
+use super::state::{Slot, Step};
 
 pub fn spawn(player: Player) {
     tokio::spawn(async move {
@@ -16,6 +11,11 @@ pub fn spawn(player: Player) {
             match event {
                 Event::Group(GroupEvent::StreamEnded(..)) => player.ended(chat).await,
                 Event::Group(GroupEvent::Left | GroupEvent::Ended) => player.dropped(chat),
+                Event::Group(GroupEvent::ParticipantUpdate {
+                    action: ParticipantAction::Left,
+                    is_self: false,
+                    ..
+                }) => player.lonely(chat),
                 _ => {}
             }
         }
@@ -26,16 +26,15 @@ impl Player {
     async fn ended(&self, chat: i64) {
         let step = {
             let mut map = self.chats.lock().unwrap();
-            match map.get_mut(&chat) {
-                Some(slot) if slot.settled() => match slot.advance() {
-                    true => Step::Play,
-                    false => Step::Finish,
-                },
-                _ => Step::Ignore,
-            }
+            map.get_mut(&chat).map_or(Step::Ignore, Slot::step)
         };
         match step {
-            Step::Play => self.begin(chat).await,
+            Step::Replay => self.replay(chat).await,
+            Step::Play => {
+                self.begin(chat).await;
+                self.refill(chat);
+            }
+            Step::Wait => self.refill(chat),
             Step::Finish => self.finish(chat).await,
             Step::Ignore => {}
         }

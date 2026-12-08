@@ -5,14 +5,16 @@ use ferogram::media::Document;
 use ferogram::update::IncomingMessage;
 
 use crate::bot::Ctx;
+use crate::bot::req::Req;
 use crate::bot::say::Say;
-use crate::media::{Fetched, local, ytdlp};
+use crate::media::{Fetched, live, local, ytdlp};
+use crate::notify::lang::fill;
 use crate::notify::text;
 use crate::player::Place;
 use crate::player::track::{Kind, Track};
 use crate::util::ids;
 
-enum Input {
+pub enum Input {
     File(Box<IncomingMessage>, Document),
     Query(String),
 }
@@ -48,15 +50,19 @@ async fn get(ctx: &Ctx, input: &Input, want: Kind) -> Result<(Fetched, Kind)> {
     }
 }
 
-pub async fn run(ctx: &Ctx, say: &Say, msg: &IncomingMessage, chat: i64, arg: &str, want: Kind) {
-    let Some(input) = input(msg, arg).await else {
-        return say.text(text::usage(ctx.cfg.prefixes[0])).await;
+pub async fn run(r: &Req<'_>, want: Kind) {
+    let Some(input) = input(r.msg, r.arg).await else {
+        return r.say.text(text::usage(r.w(), r.ctx.cfg.prefixes[0])).await;
     };
+    deliver(r.ctx, &r.say, r.chat, ids::who(r.msg).await, input, want).await;
+}
+
+pub async fn deliver(ctx: &Ctx, say: &Say, chat: i64, by: String, input: Input, want: Kind) {
+    let w = ctx.words(chat);
     let Some(ticket) = ctx.player.reserve(chat) else {
-        return say.text(text::full()).await;
+        return say.text(text::full(w)).await;
     };
-    let status = say.send(text::fetching()).await;
-    let by = ids::who(msg).await;
+    let status = say.send(w.fetching).await;
     let began = Instant::now();
     match get(ctx, &input, want).await {
         Ok((fetched, kind)) => {
@@ -65,12 +71,35 @@ pub async fn run(ctx: &Ctx, say: &Say, msg: &IncomingMessage, chat: i64, arg: &s
             let info = track.info.clone();
             match ticket.fill(track).await {
                 Place::Now => say.wipe(status).await,
-                Place::Next => say.edit(status, text::queued(&info)).await,
+                Place::Next => say.edit(status, text::queued(w, &info)).await,
             }
         }
         Err(e) => {
             tracing::warn!(chat, "fetch failed: {e:#}");
-            say.edit(status, text::failed(&e)).await;
+            say.edit(status, text::failed(w, &e)).await;
         }
+    }
+}
+
+pub async fn radio(r: &Req<'_>) {
+    let w = r.w();
+    if r.arg.is_empty() {
+        return r.say.text(fill(w.radio_usage, &[&r.prefix()])).await;
+    }
+    let Some(ticket) = r.ctx.player.reserve(r.chat) else {
+        return r.say.text(text::full(w)).await;
+    };
+    let status = r.say.send(w.fetching).await;
+    let found = live::resolve(&r.ctx.cfg.dl, r.arg).await;
+    let track = Track::live(
+        found.url,
+        r.arg.to_owned(),
+        found.title,
+        ids::who(r.msg).await,
+    );
+    let info = track.info.clone();
+    match ticket.fill(track).await {
+        Place::Now => r.say.wipe(status).await,
+        Place::Next => r.say.edit(status, text::queued(w, &info)).await,
     }
 }
