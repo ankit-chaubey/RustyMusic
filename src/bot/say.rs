@@ -1,22 +1,32 @@
+use std::sync::Arc;
+
 use ferogram::tl::enums::{Peer, ReplyMarkup};
 use ferogram::update::IncomingMessage;
 use ferogram::{Client, InputMessage};
 
+use super::Ctx;
+use crate::clean::Cleaner;
+use crate::util::ids;
+
 #[derive(Clone)]
 pub struct Say {
     client: Client,
+    clean: Arc<Cleaner>,
+    chat: Option<i64>,
     peer: Peer,
     to: i32,
 }
 
 impl Say {
-    pub fn new(client: &Client, msg: &IncomingMessage) -> Option<Self> {
-        Some(Self::at(client, msg.peer_id()?.clone(), msg.id()))
+    pub fn new(ctx: &Ctx, msg: &IncomingMessage) -> Option<Self> {
+        Some(Self::at(ctx, msg.peer_id()?.clone(), msg.id()))
     }
 
-    pub fn at(client: &Client, peer: Peer, to: i32) -> Self {
+    pub fn at(ctx: &Ctx, peer: Peer, to: i32) -> Self {
         Self {
-            client: client.clone(),
+            client: ctx.client.clone(),
+            clean: ctx.clean.clone(),
+            chat: ids::channel(&peer),
             peer,
             to,
         }
@@ -38,7 +48,12 @@ impl Say {
     async fn deliver(&self, msg: InputMessage) -> Option<IncomingMessage> {
         let msg = msg.reply_to(Some(self.to)).no_webpage(true);
         match self.client.send_message(self.peer.clone(), msg).await {
-            Ok(sent) => Some(sent),
+            Ok(sent) => {
+                if let Some(chat) = self.chat {
+                    self.clean.track(chat, sent.id());
+                }
+                Some(sent)
+            }
             Err(e) => {
                 tracing::warn!("reply failed: {e}");
                 None

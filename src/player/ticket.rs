@@ -6,14 +6,16 @@ pub struct Ticket {
     player: Player,
     chat: i64,
     armed: bool,
+    front: bool,
 }
 
 impl Ticket {
-    pub(super) fn new(player: Player, chat: i64) -> Self {
+    pub(super) fn new(player: Player, chat: i64, front: bool) -> Self {
         Self {
             player,
             chat,
             armed: true,
+            front,
         }
     }
 
@@ -23,7 +25,10 @@ impl Ticket {
             let mut map = self.player.chats.lock().unwrap();
             let slot = map.entry(self.chat).or_default();
             slot.pending = slot.pending.saturating_sub(1);
-            slot.put(track)
+            match self.front {
+                true => slot.replace(track),
+                false => slot.put(track),
+            }
         };
         if place == Place::Now {
             self.player.begin(self.chat).await;

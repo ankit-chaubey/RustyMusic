@@ -7,6 +7,7 @@ mod reason;
 mod state;
 mod ticket;
 pub mod track;
+mod tune;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -46,12 +47,15 @@ impl Player {
         settings: Arc<Settings>,
         me: i64,
     ) -> Self {
-        let calls = Calls::builder(client)
+        let mut builder = Calls::builder(client)
             .audio(cfg.quality.audio)
             .video(cfg.quality.video)
             .ffmpeg(cfg.bins.ffmpeg.clone())
-            .ffprobe(cfg.bins.ffprobe.clone())
-            .build();
+            .ffprobe(cfg.bins.ffprobe.clone());
+        if let Some(limit) = cfg.max_chats {
+            builder = builder.max_concurrent(limit);
+        }
+        let calls = builder.build();
         let mut router = Dispatcher::new();
         router.middleware(calls.clone());
         let player = Self {
@@ -72,7 +76,7 @@ impl Player {
     }
 
     pub fn words(&self, chat: i64) -> &'static Words {
-        self.settings.get(chat).lang.words()
+        self.settings.words(chat)
     }
 
     pub fn reserve(&self, chat: i64) -> Option<Ticket> {
@@ -82,7 +86,21 @@ impl Player {
             return None;
         }
         slot.pending += 1;
-        Some(Ticket::new(self.clone(), chat))
+        Some(Ticket::new(self.clone(), chat, false))
+    }
+
+    pub fn reserve_front(&self, chat: i64) -> Option<Ticket> {
+        let mut map = self.chats.lock().unwrap();
+        let slot = map.entry(chat).or_default();
+        if slot.pending > 0 {
+            return None;
+        }
+        slot.pending += 1;
+        Some(Ticket::new(self.clone(), chat, true))
+    }
+
+    pub async fn active(&self) -> usize {
+        self.calls.chats().await.len()
     }
 
     pub async fn shutdown(&self) {

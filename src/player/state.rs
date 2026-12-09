@@ -36,6 +36,7 @@ pub struct Slot {
     pub looping: bool,
     pub watching: bool,
     pub started: Option<Instant>,
+    pub base: Duration,
     pub backlog: VecDeque<Entry>,
 }
 
@@ -63,6 +64,14 @@ impl Slot {
                 Place::Next
             }
         }
+    }
+
+    pub fn replace(&mut self, track: Track) -> Place {
+        self.now = Some(track);
+        self.paused = false;
+        self.base = Duration::ZERO;
+        self.started = Some(Instant::now());
+        Place::Now
     }
 
     pub fn advance(&mut self) -> bool {
@@ -103,6 +112,7 @@ mod tests {
             title: name.into(),
             length: None,
             link: None,
+            thumb: None,
         };
         Track::new(f, Kind::Audio, "t".into())
     }

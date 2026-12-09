@@ -1,7 +1,6 @@
 use super::Player;
 use super::state::Entry;
-use super::track::Track;
-use crate::media::ytdlp;
+use crate::media::get;
 use crate::notify::text;
 
 impl Player {
@@ -33,10 +32,10 @@ impl Player {
     async fn pull(&self, chat: i64) {
         while let Some(ticket) = self.reserve(chat) {
             let Some(entry) = self.take(chat) else { break };
-            match ytdlp::fetch(&self.cfg.dl, &entry.query, entry.kind).await {
-                Ok(fetched) => {
-                    tracing::info!(chat, title = %fetched.title, "playlist song ready");
-                    ticket.fill(Track::new(fetched, entry.kind, entry.by)).await;
+            match get::track(&self.cfg, &entry.query, entry.kind, entry.by).await {
+                Ok(track) => {
+                    tracing::info!(chat, title = %track.info.title, "playlist song ready");
+                    ticket.fill(track).await;
                 }
                 Err(e) => {
                     tracing::warn!(chat, "playlist song failed: {e:#}");

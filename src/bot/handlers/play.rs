@@ -7,11 +7,11 @@ use ferogram::update::IncomingMessage;
 use crate::bot::Ctx;
 use crate::bot::req::Req;
 use crate::bot::say::Say;
-use crate::media::{Fetched, live, local, ytdlp};
+use crate::media::{get, live, local};
 use crate::notify::lang::fill;
 use crate::notify::text;
-use crate::player::Place;
 use crate::player::track::{Kind, Track};
+use crate::player::{Place, Ticket};
 use crate::util::ids;
 
 pub enum Input {
@@ -35,7 +35,7 @@ async fn input(msg: &IncomingMessage, arg: &str) -> Option<Input> {
     (!arg.is_empty()).then(|| Input::Query(arg.to_owned()))
 }
 
-async fn get(ctx: &Ctx, input: &Input, want: Kind) -> Result<(Fetched, Kind)> {
+async fn build(ctx: &Ctx, input: &Input, want: Kind, by: String) -> Result<Track> {
     match input {
         Input::File(msg, doc) => {
             let have = local::kind(doc).context("that file is not audio or video")?;
@@ -44,30 +44,54 @@ async fn get(ctx: &Ctx, input: &Input, want: Kind) -> Result<(Fetched, Kind)> {
             } else {
                 Kind::Audio
             };
-            Ok((local::save(msg, doc, &ctx.cfg.dl.dir).await?, kind))
+            let saved = local::save(msg, doc, &ctx.cfg.dl.dir).await?;
+            Ok(Track::new(saved, kind, by))
         }
-        Input::Query(q) => Ok((ytdlp::fetch(&ctx.cfg.dl, q, want).await?, want)),
+        Input::Query(q) => get::track(&ctx.cfg, q, want, by).await,
     }
 }
 
-pub async fn run(r: &Req<'_>, want: Kind) {
+pub async fn run(r: &Req<'_>, want: Kind, front: bool) {
     let Some(input) = input(r.msg, r.arg).await else {
         return r.say.text(text::usage(r.w(), r.ctx.cfg.prefixes[0])).await;
     };
-    deliver(r.ctx, &r.say, r.chat, ids::who(r.msg).await, input, want).await;
+    deliver(
+        r.ctx,
+        &r.say,
+        r.chat,
+        ids::who(r.msg).await,
+        input,
+        want,
+        front,
+    )
+    .await;
 }
 
-pub async fn deliver(ctx: &Ctx, say: &Say, chat: i64, by: String, input: Input, want: Kind) {
+fn ticket(ctx: &Ctx, chat: i64, front: bool) -> Option<Ticket> {
+    match front {
+        true => ctx.player.reserve_front(chat),
+        false => ctx.player.reserve(chat),
+    }
+}
+
+pub async fn deliver(
+    ctx: &Ctx,
+    say: &Say,
+    chat: i64,
+    by: String,
+    input: Input,
+    want: Kind,
+    front: bool,
+) {
     let w = ctx.words(chat);
-    let Some(ticket) = ctx.player.reserve(chat) else {
+    let Some(ticket) = ticket(ctx, chat, front) else {
         return say.text(text::full(w)).await;
     };
     let status = say.send(w.fetching).await;
     let began = Instant::now();
-    match get(ctx, &input, want).await {
-        Ok((fetched, kind)) => {
-            tracing::info!(chat, title = %fetched.title, ms = began.elapsed().as_millis() as u64, "ready");
-            let track = Track::new(fetched, kind, by);
+    match build(ctx, &input, want, by).await {
+        Ok(track) => {
+            tracing::info!(chat, title = %track.info.title, ms = began.elapsed().as_millis() as u64, "ready");
             let info = track.info.clone();
             match ticket.fill(track).await {
                 Place::Now => say.wipe(status).await,

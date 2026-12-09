@@ -47,6 +47,7 @@ pub async fn save(msg: &IncomingMessage, doc: &Document, dir: &Path) -> Result<F
         path,
         title,
         link: None,
+        thumb: None,
     })
 }
 

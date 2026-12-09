@@ -3,7 +3,6 @@ use std::time::Duration;
 use super::Player;
 use super::reason::Reason;
 use super::track::Brief;
-use crate::util::time::Jump;
 
 pub enum Skip {
     Next,
@@ -48,6 +47,18 @@ impl Player {
         known
     }
 
+    pub fn remove(&self, chat: i64) -> Result<Brief, Reason> {
+        let removed = self
+            .chats
+            .lock()
+            .unwrap()
+            .get_mut(&chat)
+            .and_then(|s| s.next.take());
+        let brief = removed.map(|t| t.info.clone()).ok_or(Reason::Empty)?;
+        self.refill(chat);
+        Ok(brief)
+    }
+
     pub async fn pause(&self, chat: i64) -> Result<(), Reason> {
         self.check(chat, false)?;
         self.calls.pause(chat).await?;
@@ -62,54 +73,6 @@ impl Player {
         Ok(())
     }
 
-    pub fn looping(&self, chat: i64, to: Option<bool>) -> Result<bool, Reason> {
-        let mut map = self.chats.lock().unwrap();
-        let slot = map
-            .get_mut(&chat)
-            .filter(|s| s.now.is_some())
-            .ok_or(Reason::Idle)?;
-        slot.looping = to.unwrap_or(!slot.looping);
-        Ok(slot.looping)
-    }
-
-    pub async fn seek(&self, chat: i64, jump: Jump) -> Result<Duration, Reason> {
-        let (source, length, live) = {
-            let map = self.chats.lock().unwrap();
-            let track = map
-                .get(&chat)
-                .and_then(|s| s.now.as_ref())
-                .ok_or(Reason::Idle)?;
-            (self.source(track), track.info.length, track.info.live)
-        };
-        if live {
-            return Err(Reason::Live);
-        }
-        let elapsed = self.calls.progress(chat).await?.elapsed;
-        let target = match jump {
-            Jump::To(at) => at,
-            Jump::By(secs) => Duration::from_secs(elapsed.as_secs().saturating_add_signed(secs)),
-        };
-        if length.is_some_and(|l| target >= l) {
-            return Err(Reason::BadTime);
-        }
-        self.calls.seek(chat, source, target).await?;
-        if let Some(slot) = self.chats.lock().unwrap().get_mut(&chat) {
-            slot.started = Some(std::time::Instant::now());
-        }
-        Ok(target)
-    }
-
-    pub async fn volume(&self, chat: i64, user: Option<i64>, percent: u32) -> Result<(), Reason> {
-        if percent > 200 {
-            return Err(Reason::BadVolume);
-        }
-        self.check(chat, self.paused(chat))?;
-        self.calls
-            .set_volume(chat, user.unwrap_or(self.me), (percent * 100) as i32)
-            .await?;
-        Ok(())
-    }
-
     pub async fn status(&self, chat: i64) -> Option<Status> {
         let (now, next, paused, looping, backlog) = {
             let map = self.chats.lock().unwrap();
@@ -118,12 +81,7 @@ impl Player {
             let next = slot.next.as_ref().map(|t| t.info.clone());
             (now, next, slot.paused, slot.looping, slot.backlog.len())
         };
-        let elapsed = self
-            .calls
-            .progress(chat)
-            .await
-            .map(|p| p.elapsed)
-            .unwrap_or_default();
+        let elapsed = self.elapsed(chat).await.unwrap_or_default();
         Some(Status {
             now,
             next,
@@ -132,14 +90,6 @@ impl Player {
             backlog,
             elapsed,
         })
-    }
-
-    fn paused(&self, chat: i64) -> bool {
-        self.chats
-            .lock()
-            .unwrap()
-            .get(&chat)
-            .is_some_and(|s| s.paused)
     }
 
     fn check(&self, chat: i64, paused: bool) -> Result<(), Reason> {

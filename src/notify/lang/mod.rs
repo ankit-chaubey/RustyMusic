@@ -1,44 +1,6 @@
-mod en;
-mod es;
-mod hi;
+mod locales;
 
-use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Lang {
-    #[default]
-    En,
-    Hi,
-    Es,
-}
-
-impl Lang {
-    pub fn parse(code: &str) -> Option<Self> {
-        match code.trim().to_ascii_lowercase().as_str() {
-            "en" => Some(Self::En),
-            "hi" => Some(Self::Hi),
-            "es" => Some(Self::Es),
-            _ => None,
-        }
-    }
-
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::En => "en",
-            Self::Hi => "hi",
-            Self::Es => "es",
-        }
-    }
-
-    pub fn words(self) -> &'static Words {
-        match self {
-            Self::En => &en::WORDS,
-            Self::Hi => &hi::WORDS,
-            Self::Es => &es::WORDS,
-        }
-    }
-}
+pub use locales::Locales;
 
 pub fn fill(template: &str, args: &[&str]) -> String {
     args.iter()
@@ -50,8 +12,27 @@ pub fn fill(template: &str, args: &[&str]) -> String {
 
 macro_rules! words {
     ($($field:ident),* $(,)?) => {
-        pub struct Words { $(pub $field: &'static str),* }
+        pub struct Words {
+            $(pub $field: &'static str),*
+        }
+
+        impl Words {
+            #[cfg(test)]
+            pub const KEYS: &'static [&'static str] = &[$(stringify!($field)),*];
+
+            fn build(table: &std::collections::HashMap<String, String>) -> anyhow::Result<Self> {
+                Ok(Self {
+                    $($field: leak(table.get(stringify!($field)).ok_or_else(|| {
+                        anyhow::anyhow!("missing locale key {}", stringify!($field))
+                    })?)),*
+                })
+            }
+        }
     };
+}
+
+fn leak(text: &str) -> &'static str {
+    Box::leak(text.to_owned().into_boxed_str())
 }
 
 words!(
@@ -112,6 +93,17 @@ words!(
     expired,
     alone_left,
     radio_usage,
+    auth_added,
+    auth_removed,
+    auth_empty,
+    auth_list,
+    auth_usage,
+    joined,
+    join_failed,
+    removed,
+    remove_none,
+    replayed,
+    active,
 );
 
 #[cfg(test)]
@@ -121,12 +113,5 @@ mod tests {
     #[test]
     fn fills_numbered_slots() {
         assert_eq!(fill("{0}/{1} {0}", &["a", "b"]), "a/b a");
-    }
-
-    #[test]
-    fn parses_codes() {
-        assert_eq!(Lang::parse(" HI "), Some(Lang::Hi));
-        assert_eq!(Lang::parse("xx"), None);
-        assert_eq!(Lang::Es.code(), "es");
     }
 }

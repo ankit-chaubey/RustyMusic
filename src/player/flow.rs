@@ -1,14 +1,21 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use tgcalls::{Media, Source};
+use tgcalls::{Media, MediaDescription, Source, TgCallsError};
 
 use super::Player;
 use super::track::{Kind, Track};
+use crate::media::stream;
 use crate::notify::text;
 
+pub(super) enum Plan {
+    Play(Source),
+    Seek(Source, Duration),
+    Raw(MediaDescription),
+}
+
 impl Player {
-    pub(super) fn source(&self, track: &Track) -> Source {
+    fn source(&self, track: &Track) -> Source {
         let q = self.cfg.quality;
         let source = Media::file(track.src.clone()).audio(q.audio);
         match track.info.kind {
@@ -17,8 +24,24 @@ impl Player {
         }
     }
 
+    pub(super) fn plan(&self, track: &Track, offset: Duration) -> Plan {
+        match (&track.stream, offset.is_zero()) {
+            (Some(spec), _) => Plan::Raw(stream::media(&self.cfg, spec, offset)),
+            (None, true) => Plan::Play(self.source(track)),
+            (None, false) => Plan::Seek(self.source(track), offset),
+        }
+    }
+
+    pub(super) async fn go(&self, chat: i64, plan: Plan) -> Result<(), TgCallsError> {
+        match plan {
+            Plan::Play(source) => self.calls.play(chat, source).await,
+            Plan::Seek(source, at) => self.calls.seek(chat, source, at).await,
+            Plan::Raw(media) => self.calls.play_media(chat, media).await,
+        }
+    }
+
     async fn start(&self, chat: i64, announce: bool) -> Result<()> {
-        let (source, brief) = {
+        let (plan, brief) = {
             let mut map = self.chats.lock().unwrap();
             let Some(slot) = map.get_mut(&chat) else {
                 return Ok(());
@@ -26,16 +49,18 @@ impl Player {
             let Some(track) = slot.now.as_ref() else {
                 return Ok(());
             };
-            let out = (self.source(track), track.info.clone());
+            let out = (self.plan(track, Duration::ZERO), track.info.clone());
             slot.started = Some(Instant::now());
+            slot.base = Duration::ZERO;
             slot.paused = false;
             out
         };
-        self.calls.play(chat, source).await?;
+        self.go(chat, plan).await?;
         tracing::info!(chat, title = %brief.title, kind = ?brief.kind, live = brief.live, "playing");
         if announce {
+            let caption = text::playing(self.words(chat), &brief);
             self.notify
-                .say(chat, text::playing(self.words(chat), &brief))
+                .card(chat, caption, brief.thumb.as_deref())
                 .await;
         }
         self.lonely(chat);
@@ -74,6 +99,7 @@ impl Player {
 
     pub(super) async fn end(&self, chat: i64) {
         self.chats.lock().unwrap().remove(&chat);
+        self.notify.release(chat);
         if let Err(e) = self.calls.leave(chat).await {
             tracing::debug!(chat, "leave: {e}");
         }

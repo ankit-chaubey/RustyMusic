@@ -5,6 +5,7 @@ use crate::player::{LIMIT, Reason, Status};
 use crate::util::time::clock;
 
 const LYRICS_CAP: usize = 3500;
+const BAR: usize = 16;
 
 pub fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -81,6 +82,30 @@ pub fn status(w: &Words, s: &Status) -> String {
     out
 }
 
+pub fn position(w: &Words, s: &Status) -> String {
+    let bar = match s.now.length {
+        Some(total) if !total.is_zero() => {
+            let done = (s.elapsed.as_secs_f64() / total.as_secs_f64()).clamp(0.0, 1.0);
+            let filled = (done * BAR as f64).round() as usize;
+            format!("[{}{}]", "=".repeat(filled), "-".repeat(BAR - filled))
+        }
+        _ => String::new(),
+    };
+    format!(
+        "{}\n{} / {}\n{bar}",
+        title(&s.now),
+        clock(s.elapsed),
+        length(&s.now)
+    )
+    .trim_end()
+    .to_owned()
+        + &if s.paused {
+            format!("\n{}", w.paused)
+        } else {
+            String::new()
+        }
+}
+
 pub fn idle(w: &Words) -> String {
     fill(w.idle, &[&LIMIT.to_string()])
 }
@@ -109,6 +134,7 @@ pub fn reason(w: &Words, r: &Reason) -> String {
         Reason::Live => w.live_seek.into(),
         Reason::BadTime => w.bad_time.into(),
         Reason::BadVolume => w.bad_volume.into(),
+        Reason::Empty => w.remove_none.into(),
         Reason::Call(msg) => format!("{}: {}", w.failed, esc(msg)),
     }
 }

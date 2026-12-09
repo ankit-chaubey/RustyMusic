@@ -7,6 +7,7 @@ use serde::Deserialize;
 use tokio::process::Command;
 use tokio::time::timeout;
 
+use super::thumb::{self, Thumb};
 use super::{Fetched, length, uniq};
 use crate::config::Dl;
 use crate::player::track::Kind;
@@ -20,12 +21,17 @@ struct Info {
     requested_downloads: Vec<Done>,
     #[serde(rename = "_filename")]
     name: Option<PathBuf>,
+    thumbnail: Option<String>,
+    #[serde(default)]
+    thumbnails: Vec<Thumb>,
 }
 
 #[derive(Deserialize)]
 struct Done {
     filepath: Option<PathBuf>,
 }
+
+pub(super) const AUDIO: &str = "ba[acodec=opus]/ba/b";
 
 pub(super) fn base(dl: &Dl) -> Command {
     let mut cmd = Command::new(&dl.bin);
@@ -53,6 +59,7 @@ pub async fn fetch(dl: &Dl, query: &str, kind: Kind) -> Result<Fetched> {
         true => query.to_owned(),
         false => format!("ytsearch1:{query}"),
     };
+    let _slot = dl.slots.acquire().await?;
     let mut cmd = base(dl);
     cmd.args(["--no-playlist", "--no-simulate", "-j"])
         .args([
@@ -96,12 +103,13 @@ fn parse(line: &str) -> Result<Fetched> {
             .filter(|d| *d > 0.0)
             .map(Duration::from_secs_f64),
         link: info.webpage_url,
+        thumb: thumb::best(info.thumbnail, &info.thumbnails),
     })
 }
 
 fn format(kind: Kind, height: u32) -> String {
     match kind {
-        Kind::Audio => "ba[acodec=opus]/ba/b".into(),
+        Kind::Audio => AUDIO.into(),
         Kind::Video => format!(
             "bv[height<={height}][vcodec^=avc1]+ba[acodec=opus]/bv[height<={height}]+ba[acodec=opus]/bv[height<={height}]+ba/b[height<={height}]/b"
         ),

@@ -1,6 +1,8 @@
+use crate::bot::Ctx;
 use crate::bot::req::Req;
 use crate::bot::say::Say;
 use crate::media::lyrics;
+use crate::notify::lang::fill;
 use crate::notify::text;
 
 pub async fn queue(r: &Req<'_>) {
@@ -34,4 +36,19 @@ pub async fn ping(say: &Say) {
         Err(e) => format!("ntgcalls error: {e}"),
     };
     say.text(out).await;
+}
+
+pub async fn position(r: &Req<'_>) {
+    let w = r.w();
+    let out = match r.ctx.player.status(r.chat).await {
+        Some(status) => text::position(w, &status),
+        None => w.nothing_playing.to_owned(),
+    };
+    r.say.text(out).await;
+}
+
+pub async fn active(ctx: &Ctx, say: &Say) {
+    let count = ctx.player.active().await.to_string();
+    say.text(fill(ctx.settings.default_words().active, &[&count]))
+        .await;
 }

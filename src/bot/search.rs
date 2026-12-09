@@ -7,6 +7,7 @@ use ferogram::update::CallbackQuery;
 use super::Ctx;
 use super::auth::{self, Verdict};
 use super::handlers::play::{Input, deliver};
+use super::join::{self, Join};
 use super::req::Req;
 use super::say::Say;
 use crate::config::Mode;
@@ -90,7 +91,7 @@ pub async fn pick(ctx: &Ctx, cb: CallbackQuery) {
     };
     let w = ctx.words(chat);
     let user = Some(cb.user_id);
-    let verdict = match auth::permitted(&ctx.cfg, user) {
+    let verdict = match auth::permitted(ctx, Some(chat), user) {
         true => auth::gate(ctx, chat, user, false, false).await,
         false => Verdict::No,
     };
@@ -107,6 +108,10 @@ pub async fn pick(ctx: &Ctx, cb: CallbackQuery) {
     let Some((url, kind)) = index.and_then(|i| ctx.searches.get((chat, id), i)) else {
         return drop(reply(w.expired).await);
     };
+    match join::ensure(ctx, chat).await {
+        Ok(Join::Ready | Join::Added) => {}
+        Err(e) => return drop(reply(&text::esc(&format!("{e:#}"))).await),
+    }
     let _ = reply(w.picked).await;
     let by = match ctx.client.get_users_by_id(&[cb.user_id]).await {
         Ok(users) => users
@@ -116,7 +121,7 @@ pub async fn pick(ctx: &Ctx, cb: CallbackQuery) {
             .map_or_else(|| "unknown".into(), |u| u.full_name()),
         Err(_) => "unknown".into(),
     };
-    let say = Say::at(&ctx.client, peer, id);
+    let say = Say::at(ctx, peer, id);
     tracing::info!(chat, "search pick");
-    deliver(ctx, &say, chat, by, Input::Query(url), kind).await;
+    deliver(ctx, &say, chat, by, Input::Query(url), kind, false).await;
 }

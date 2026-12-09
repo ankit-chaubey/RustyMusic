@@ -2,7 +2,7 @@ use crate::bot::req::Req;
 use crate::notify::lang::fill;
 use crate::notify::text;
 use crate::player::{Reason, Skip};
-use crate::util::time::{self, clock};
+use crate::util::time::{self, Jump, clock};
 
 fn line(r: &Req<'_>, result: Result<(), Reason>, ok: &str) -> String {
     match result {
@@ -36,6 +36,29 @@ pub async fn stop(r: &Req<'_>) {
     let out = match r.ctx.player.stop(r.chat).await {
         true => w.stopped,
         false => w.nothing_playing,
+    };
+    r.say.text(out).await;
+}
+
+pub async fn remove(r: &Req<'_>) {
+    let w = r.w();
+    let out = match r.ctx.player.remove(r.chat) {
+        Ok(brief) => fill(w.removed, &[&text::esc(&brief.title)]),
+        Err(e) => text::reason(w, &e),
+    };
+    r.say.text(out).await;
+}
+
+pub async fn replay(r: &Req<'_>) {
+    let w = r.w();
+    let out = match r
+        .ctx
+        .player
+        .seek(r.chat, Jump::To(std::time::Duration::ZERO))
+        .await
+    {
+        Ok(_) => w.replayed.to_owned(),
+        Err(e) => text::reason(w, &e),
     };
     r.say.text(out).await;
 }

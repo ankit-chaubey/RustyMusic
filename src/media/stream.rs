@@ -1,0 +1,138 @@
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use serde::Deserialize;
+use tgcalls::{AudioDescription, Format, MediaDescription, MediaSource};
+
+use super::thumb::{self, Thumb};
+use super::ytdlp::{AUDIO, base, exec};
+use crate::config::Config;
+use crate::player::track::{Stream, Track};
+
+const LIMIT: Duration = Duration::from_secs(30);
+
+pub struct Probe {
+    pub page: String,
+    pub url: String,
+    pub title: String,
+    pub length: Option<Duration>,
+    pub copy: bool,
+    pub live: bool,
+    pub thumb: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Row {
+    title: Option<String>,
+    duration: Option<f64>,
+    webpage_url: Option<String>,
+    url: Option<String>,
+    acodec: Option<String>,
+    is_live: Option<bool>,
+    thumbnail: Option<String>,
+    #[serde(default)]
+    thumbnails: Vec<Thumb>,
+}
+
+pub async fn probe(cfg: &Config, query: &str) -> Result<Probe> {
+    let target = match query.starts_with("http") {
+        true => query.to_owned(),
+        false => format!("ytsearch1:{query}"),
+    };
+    let mut cmd = base(&cfg.dl);
+    cmd.args(["--no-playlist", "-j", "-f", AUDIO])
+        .arg("--match-filter")
+        .arg(format!("duration<=?{}", cfg.dl.max_len))
+        .arg(&target);
+    let out = exec(&cfg.dl, cmd, LIMIT).await?;
+    let line = out
+        .lines()
+        .find(|l| l.starts_with('{'))
+        .context("nothing found or too long")?;
+    let row: Row = serde_json::from_str(line)?;
+    let page = row
+        .webpage_url
+        .or_else(|| query.starts_with("http").then(|| query.to_owned()));
+    Ok(Probe {
+        url: row.url.unwrap_or_default(),
+        page: page.context("no page link for this result")?,
+        title: row.title.unwrap_or_else(|| "unknown".into()),
+        length: row
+            .duration
+            .filter(|d| *d > 0.0)
+            .map(Duration::from_secs_f64),
+        copy: row.acodec.as_deref() == Some("opus"),
+        live: row.is_live.unwrap_or(false),
+        thumb: thumb::best(row.thumbnail, &row.thumbnails),
+    })
+}
+
+impl Probe {
+    pub fn into_track(self, by: String) -> Track {
+        match self.live {
+            true => {
+                let mut track = Track::live(self.url, self.page, self.title, by);
+                track.info.thumb = self.thumb;
+                track
+            }
+            false => Track::streamed(self, by),
+        }
+    }
+}
+
+pub fn media(cfg: &Config, stream: &Stream, offset: Duration) -> MediaDescription {
+    let q = cfg.quality.audio;
+    let mut fetch = format!(
+        "{} -q --no-warnings --no-playlist -f {} -o -",
+        quote(&cfg.dl.bin),
+        quote(AUDIO)
+    );
+    if let Some(cookies) = &cfg.dl.cookies {
+        fetch += &format!(" --cookies {}", quote(&cookies.to_string_lossy()));
+    }
+    fetch += &format!(" {}", quote(&stream.page));
+    let codec = if stream.copy {
+        "-c:a copy"
+    } else {
+        "-c:a libopus -b:a 128k"
+    };
+    let seek = match offset.is_zero() {
+        true => String::new(),
+        false => format!("-ss {} ", offset.as_secs()),
+    };
+    let input = format!(
+        "{fetch} | {} -loglevel error {seek}-i pipe:0 -vn {codec} -f ogg pipe:1",
+        quote(&cfg.bins.ffmpeg)
+    );
+    MediaDescription {
+        microphone: Some(AudioDescription {
+            media_source: MediaSource::Shell,
+            sample_rate: q.sample_rate,
+            channel_count: q.channels,
+            input,
+            keep_open: false,
+            bitrate: q.bitrate,
+            format: Some(Format::Ogg),
+            max_delay_ms: None,
+        }),
+        speaker: None,
+        camera: None,
+        screen: None,
+    }
+}
+
+fn quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quote;
+
+    #[test]
+    fn quotes_single_quotes_safely() {
+        assert_eq!(quote("a b"), "'a b'");
+        assert_eq!(quote("it's"), "'it'\\''s'");
+        assert_eq!(quote("x; rm -rf /"), "'x; rm -rf /'");
+    }
+}

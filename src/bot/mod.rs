@@ -2,6 +2,7 @@ mod admin;
 mod auth;
 mod cmd;
 mod handlers;
+mod join;
 mod req;
 mod say;
 mod search;
@@ -11,6 +12,8 @@ use std::sync::Arc;
 use ferogram::Client;
 use ferogram::update::{IncomingMessage, Update};
 
+use crate::clean::Cleaner;
+use crate::clients::Clients;
 use crate::config::{Config, Mode};
 use crate::notify::lang::Words;
 use crate::player::Player;
@@ -20,25 +23,40 @@ pub struct Ctx {
     pub cfg: Arc<Config>,
     pub player: Player,
     pub client: Client,
+    pub user: Client,
+    pub user_id: i64,
     pub settings: Arc<Settings>,
+    pub clean: Arc<Cleaner>,
     pub admins: admin::Admins,
     pub searches: search::Searches,
+    pub joined: join::Joined,
 }
 
 impl Ctx {
-    pub fn new(cfg: Arc<Config>, player: Player, client: Client, settings: Arc<Settings>) -> Self {
+    pub fn new(
+        cfg: Arc<Config>,
+        player: Player,
+        clients: &Clients,
+        settings: Arc<Settings>,
+        clean: Arc<Cleaner>,
+        user_id: i64,
+    ) -> Self {
         Self {
             cfg,
             player,
-            client,
+            client: clients.front().clone(),
+            user: clients.user.clone(),
+            user_id,
             settings,
+            clean,
             admins: admin::Admins::default(),
             searches: search::Searches::default(),
+            joined: join::Joined::default(),
         }
     }
 
     pub fn words(&self, chat: i64) -> &'static Words {
-        self.settings.get(chat).lang.words()
+        self.settings.words(chat)
     }
 }
 
@@ -67,7 +85,7 @@ async fn handle(ctx: &Ctx, msg: &IncomingMessage) {
     let Some(cmd) = cmd::parse(text, &ctx.cfg.prefixes) else {
         return;
     };
-    if auth::allowed(&ctx.cfg, msg) {
+    if auth::allowed(ctx, msg) {
         handlers::dispatch(ctx, msg, cmd).await;
     }
 }

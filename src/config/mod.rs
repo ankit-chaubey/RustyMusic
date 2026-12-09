@@ -2,9 +2,11 @@ mod env;
 mod quality;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use tokio::sync::Semaphore;
 
 pub use quality::Quality;
 
@@ -32,6 +34,7 @@ pub struct Dl {
     pub timeout: Duration,
     pub height: u32,
     pub playlist_max: usize,
+    pub slots: Arc<Semaphore>,
 }
 
 pub struct Bins {
@@ -55,6 +58,10 @@ pub struct Config {
     pub settings: PathBuf,
     pub lyrics: String,
     pub alone: Duration,
+    pub stream: bool,
+    pub max_chats: Option<usize>,
+    pub clean_delay: Duration,
+    pub locales: PathBuf,
 }
 
 impl Config {
@@ -96,6 +103,7 @@ impl Config {
                 timeout: Duration::from_secs(env::parse("DOWNLOAD_TIMEOUT", 300)),
                 height: quality.height,
                 playlist_max: env::parse("PLAYLIST_MAX", 50),
+                slots: Arc::new(Semaphore::new(env::parse("MAX_DOWNLOADS", 3usize).max(1))),
             },
             quality,
             bins: Bins {
@@ -107,6 +115,10 @@ impl Config {
             lyrics: env::get("LYRICS_URL")
                 .unwrap_or_else(|| "https://lrclib.net/api/search".into()),
             alone: Duration::from_secs(env::parse("ALONE_SECS", 60)),
+            stream: env::flag("STREAM", false),
+            max_chats: Some(env::parse("MAX_CHATS", 0usize)).filter(|n| *n > 0),
+            clean_delay: Duration::from_secs(env::parse("CLEAN_DELAY", 900)),
+            locales: env::path("LOCALES_DIR", "locales"),
         })
     }
 }

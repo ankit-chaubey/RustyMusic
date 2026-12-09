@@ -34,6 +34,7 @@ Default prefix is `.` for userbot and `/` for bot mode. Change it with `PREFIXES
 | `play <name or link>` | Audio from yt-dlp, opus preferred |
 | `vplay <name or link>` | Same with video |
 | `play` / `vplay` as a reply to an audio or video file | Plays that file |
+| `fplay`, `fvplay` | Same as play, but replaces the current song right away |
 | `radio <link>` | Live or radio stream, nothing is downloaded |
 | `playlist <link>`, `vplaylist <link>` | Adds a playlist, songs download one at a time as slots free up |
 | `shuffle` | Shuffles the songs still waiting from a playlist |
@@ -41,12 +42,17 @@ Default prefix is `.` for userbot and `/` for bot mode. Change it with `PREFIXES
 | `pause`, `resume` | Pause and resume |
 | `skip` | Next song, leaves if there is none |
 | `stop` | Clear everything and leave |
+| `remove` | Drops the song queued next |
 | `loop [on\|off]` | Repeat the current song |
 | `seek 1:30`, `seek +30`, `seek -15` | Jump inside the song, needs ffmpeg |
 | `volume 0-200` | Volume of the userbot in the call, as a reply it targets that user |
+| `replay` | Restart the current song |
 | `queue` | Current song, next song, loop, waiting playlist songs |
+| `position` | Progress of the current song |
 | `lyrics [name]` | Lyrics of the current song or the given name |
-| `settings`, `adminonly [on\|off]`, `lang en\|hi\|es` | Per chat settings, saved in `SETTINGS_FILE` |
+| `settings`, `adminonly [on\|off]`, `cleanmode [on\|off]`, `lang <code>` | Per chat settings, saved in `SETTINGS_FILE` |
+| `auth`, `unauth`, `authlist` | Users allowed to play when admin only is on. Reply to a user or send an id |
+| `active` | Number of active voice chats, owner only |
 | `ping` | ntgcalls latency |
 
 A caption of `.play` on an audio or video file works too.
@@ -60,6 +66,30 @@ When the queue runs out the account leaves the voice chat.
 ## Playlists and the two song limit
 
 A playlist adds links only. The next song is downloaded when a slot is free, so two songs are on disk at most.
+
+## Streaming mode
+
+`STREAM=true` makes `play` start without downloading. yt-dlp pipes the audio into ffmpeg, which copies Opus as it is and converts anything else. Title, length, seek and loop still work. `vplay` always downloads, because video needs two streams merged.
+
+## Assistant auto-join
+
+In bot mode the bot creates a single use invite link and the userbot joins with it, so groups need no manual setup. The bot needs the invite users admin right.
+
+## Now playing card
+
+In bot mode the message is the video thumbnail with the title, duration and who requested it. It falls back to plain text when there is no thumbnail.
+
+## Clean mode
+
+`cleanmode on` deletes the bot's messages after `CLEAN_DELAY` seconds. The now playing message stays until the song changes.
+
+## Languages
+
+Replies come from `locales/<code>.yml`. Copy `en.yml` to a new code, translate the values, and restart. Missing keys fall back to English.
+
+## Many chats
+
+Every chat has its own queue and call. `MAX_CHATS` caps active calls and `MAX_DOWNLOADS` caps parallel downloads.
 
 ## Auto leave
 

@@ -12,6 +12,7 @@ tokio = { version = "1", features = ["full"] }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_yaml_ng = "0.10"
 dotenvy = "0.15"
 fastrand = "2"
 ureq = { version = "3", features = ["json"] }

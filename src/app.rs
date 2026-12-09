@@ -4,10 +4,12 @@ use anyhow::Result;
 use ferogram::Client;
 
 use crate::bot::{self, Ctx};
+use crate::clean::Cleaner;
 use crate::clients::Clients;
 use crate::config::{Config, Mode};
 use crate::media;
 use crate::notify::Notifier;
+use crate::notify::lang::Locales;
 use crate::player::Player;
 use crate::settings::Settings;
 
@@ -27,8 +29,16 @@ pub async fn run(cfg: Config) -> Result<()> {
         tracing::warn!("bot mode with no SUDO_IDS and PUBLIC=false, nobody can run commands");
     }
 
-    let settings = Arc::new(Settings::load(cfg.settings.clone()));
-    let notify = Notifier::new(clients.front().clone());
+    let settings = Arc::new(Settings::load(
+        cfg.settings.clone(),
+        Locales::load(&cfg.locales)?,
+    ));
+    let clean = Cleaner::new(clients.front().clone(), settings.clone(), cfg.clean_delay);
+    let notify = Notifier::new(
+        clients.front().clone(),
+        clean.clone(),
+        cfg.mode == Mode::Dual,
+    );
     let player = Player::new(
         clients.user.clone(),
         notify,
@@ -43,8 +53,10 @@ pub async fn run(cfg: Config) -> Result<()> {
     let ctx = Arc::new(Ctx::new(
         cfg,
         player.clone(),
-        clients.front().clone(),
+        &clients,
         settings,
+        clean,
+        me.id,
     ));
     let listener = tokio::spawn(bot::run(ctx));
     tokio::select! {

@@ -1,7 +1,10 @@
 pub mod flat;
+pub mod get;
 pub mod live;
 pub mod local;
 pub mod lyrics;
+pub mod stream;
+mod thumb;
 pub mod ytdlp;
 
 use std::path::{Path, PathBuf};
@@ -15,6 +18,7 @@ pub struct Fetched {
     pub title: String,
     pub length: Option<Duration>,
     pub link: Option<String>,
+    pub thumb: Option<String>,
 }
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);

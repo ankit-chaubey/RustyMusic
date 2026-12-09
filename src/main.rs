@@ -1,5 +1,6 @@
 mod app;
 mod bot;
+mod clean;
 mod clients;
 mod config;
 mod media;

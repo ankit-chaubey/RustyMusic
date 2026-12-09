@@ -8,6 +8,7 @@ pub enum Reason {
     Live,
     BadTime,
     BadVolume,
+    Empty,
     Call(String),
 }
 
