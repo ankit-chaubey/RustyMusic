@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use super::track::{Kind, Track};
 
 pub const LIMIT: usize = 2;
+const PLAYED: usize = 30;
 const GRACE: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,6 +39,7 @@ pub struct Slot {
     pub started: Option<Instant>,
     pub base: Duration,
     pub backlog: VecDeque<Entry>,
+    pub played: VecDeque<String>,
 }
 
 impl Slot {
@@ -47,6 +49,13 @@ impl Slot {
 
     pub fn full(&self) -> bool {
         self.used() >= LIMIT
+    }
+
+    pub fn remember(&mut self, id: String) {
+        if self.played.len() >= PLAYED {
+            self.played.pop_front();
+        }
+        self.played.push_back(id);
     }
 
     pub fn busy(&self) -> bool {

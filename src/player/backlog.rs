@@ -24,24 +24,37 @@ impl Player {
         Some(slot.backlog.len())
     }
 
-    pub(super) fn refill(&self, chat: i64) {
+    pub fn refill(&self, chat: i64) {
         let player = self.clone();
         tokio::spawn(async move { player.pull(chat).await });
     }
 
     async fn pull(&self, chat: i64) {
-        while let Some(ticket) = self.reserve(chat) {
-            let Some(entry) = self.take(chat) else { break };
+        while self.hungry(chat) {
+            let Some(ticket) = self.reserve(chat) else {
+                break;
+            };
+            let (entry, auto) = match self.take(chat) {
+                Some(entry) => (entry, false),
+                None => match self.recommend(chat).await {
+                    Some(entry) => (entry, true),
+                    None => break,
+                },
+            };
             match get::track(&self.cfg, &entry.query, entry.kind, entry.by).await {
                 Ok(track) => {
-                    tracing::info!(chat, title = %track.info.title, "playlist song ready");
+                    tracing::info!(chat, title = %track.info.title, auto, "queued song ready");
                     ticket.fill(track).await;
                 }
                 Err(e) => {
-                    tracing::warn!(chat, "playlist song failed: {e:#}");
-                    self.notify
-                        .say(chat, text::failed(self.words(chat), &e))
-                        .await;
+                    tracing::warn!(chat, "queued song failed: {e:#}");
+                    if !auto {
+                        let text = text::failed(self.words(chat), &e);
+                        self.notify.say(chat, text).await;
+                    }
+                    if auto {
+                        break;
+                    }
                 }
             }
         }

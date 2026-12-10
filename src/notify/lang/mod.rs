@@ -104,6 +104,7 @@ words!(
     remove_none,
     replayed,
     active,
+    autoplay,
 );
 
 #[cfg(test)]

@@ -99,3 +99,14 @@ pub async fn auth_list(r: &Req<'_>) {
         .join(", ");
     r.say.text(fill(w.auth_list, &[&joined])).await;
 }
+
+pub async fn autoplay(r: &Req<'_>) {
+    let w = r.w();
+    let to = toggle(r.arg, r.ctx.settings.get(r.chat).autoplay);
+    r.ctx.settings.update(r.chat, |c| c.autoplay = to);
+    let flag = if to { w.on } else { w.off };
+    r.say.text(fill(w.autoplay, &[flag])).await;
+    if to {
+        r.ctx.player.refill(r.chat);
+    }
+}

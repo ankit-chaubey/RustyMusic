@@ -5,7 +5,7 @@ use tgcalls::{Media, MediaDescription, Source, TgCallsError};
 
 use super::Player;
 use super::track::{Kind, Track};
-use crate::media::stream;
+use crate::media::{stream, youtube};
 use crate::notify::text;
 
 pub(super) enum Plan {
@@ -49,7 +49,11 @@ impl Player {
             let Some(track) = slot.now.as_ref() else {
                 return Ok(());
             };
+            let id = track.info.link.as_deref().and_then(youtube::video_id);
             let out = (self.plan(track, Duration::ZERO), track.info.clone());
+            if let Some(id) = id {
+                slot.remember(id);
+            }
             slot.started = Some(Instant::now());
             slot.base = Duration::ZERO;
             slot.paused = false;

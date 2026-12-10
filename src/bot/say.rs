@@ -7,6 +7,7 @@ use ferogram::{Client, InputMessage};
 use super::Ctx;
 use crate::clean::Cleaner;
 use crate::util::ids;
+use crate::util::mark::mark;
 
 #[derive(Clone)]
 pub struct Say {
@@ -33,7 +34,7 @@ impl Say {
     }
 
     pub async fn send(&self, html: impl AsRef<str>) -> Option<IncomingMessage> {
-        self.deliver(InputMessage::html(html)).await
+        self.deliver(InputMessage::html(mark(html))).await
     }
 
     pub async fn keyboard(
@@ -41,7 +42,7 @@ impl Say {
         html: impl AsRef<str>,
         markup: ReplyMarkup,
     ) -> Option<IncomingMessage> {
-        self.deliver(InputMessage::html(html).reply_markup(markup))
+        self.deliver(InputMessage::html(mark(html)).reply_markup(markup))
             .await
     }
 
@@ -69,7 +70,7 @@ impl Say {
         let Some(at) = at else {
             return self.text(html).await;
         };
-        let msg = InputMessage::html(html).no_webpage(true);
+        let msg = InputMessage::html(mark(html)).no_webpage(true);
         if let Err(e) = self
             .client
             .edit_message(self.peer.clone(), at.id(), msg)

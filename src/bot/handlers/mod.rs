@@ -60,6 +60,7 @@ fn known(name: &str) -> bool {
             | "auth"
             | "unauth"
             | "authlist"
+            | "autoplay"
     )
 }
 
@@ -175,6 +176,7 @@ async fn route(r: &Req<'_>, name: &str) {
         "adminonly" => conf::admin_only(r).await,
         "cleanmode" => conf::clean_mode(r).await,
         "lang" => conf::lang(r).await,
+        "autoplay" => conf::autoplay(r).await,
         "auth" => conf::auth(r).await,
         "unauth" => conf::unauth(r).await,
         "authlist" => conf::auth_list(r).await,

@@ -32,6 +32,7 @@ impl Ticket {
         };
         if place == Place::Now {
             self.player.begin(self.chat).await;
+            self.player.refill(self.chat);
         }
         place
     }

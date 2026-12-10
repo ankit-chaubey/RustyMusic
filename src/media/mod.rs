@@ -5,6 +5,7 @@ pub mod local;
 pub mod lyrics;
 pub mod stream;
 mod thumb;
+pub mod youtube;
 pub mod ytdlp;
 
 use std::path::{Path, PathBuf};

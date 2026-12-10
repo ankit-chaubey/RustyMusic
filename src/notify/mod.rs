@@ -6,6 +6,7 @@ use std::sync::Arc;
 use ferogram::{Client, InputMessage, tl};
 
 use crate::clean::Cleaner;
+use crate::util::mark::mark;
 
 #[derive(Clone)]
 pub struct Notifier {
@@ -24,7 +25,7 @@ impl Notifier {
     }
 
     pub async fn say(&self, chat: i64, html: String) {
-        let msg = InputMessage::html(html).no_webpage(true);
+        let msg = InputMessage::html(mark(html)).no_webpage(true);
         if let Some(id) = self.send(chat, msg).await {
             self.clean.track(chat, id);
         }
@@ -33,14 +34,14 @@ impl Notifier {
     pub async fn card(&self, chat: i64, html: String, thumb: Option<&str>) {
         let photo = thumb
             .filter(|_| self.photos)
-            .map(|url| InputMessage::html(&html).copy_media(external(url)));
+            .map(|url| InputMessage::html(mark(&html)).copy_media(external(url)));
         let mut sent = None;
         if let Some(msg) = photo {
             sent = self.send(chat, msg).await;
         }
         if sent.is_none() {
             sent = self
-                .send(chat, InputMessage::html(&html).no_webpage(true))
+                .send(chat, InputMessage::html(mark(&html)).no_webpage(true))
                 .await;
         }
         if let Some(id) = sent {

@@ -16,7 +16,7 @@ cp .env.example .env
 ```
 
 Fill `API_ID` and `API_HASH` from my.telegram.org. For bot mode also set `BOT_TOKEN`.
-Install `yt-dlp` and `ffmpeg`. ffmpeg is only used for files ntgcalls cannot read itself.
+Install `yt-dlp` and `ffmpeg`. See the ffmpeg section below for when it runs.
 
 ```
 cargo run --release
@@ -43,6 +43,7 @@ Default prefix is `.` for userbot and `/` for bot mode. Change it with `PREFIXES
 | `skip` | Next song, leaves if there is none |
 | `stop` | Clear everything and leave |
 | `remove` | Drops the song queued next |
+| `autoplay [on\|off]` | When the queue runs out, play a related YouTube song |
 | `loop [on\|off]` | Repeat the current song |
 | `seek 1:30`, `seek +30`, `seek -15` | Jump inside the song, needs ffmpeg |
 | `volume 0-200` | Volume of the userbot in the call, as a reply it targets that user |
@@ -69,7 +70,7 @@ A playlist adds links only. The next song is downloaded when a slot is free, so 
 
 ## Streaming mode
 
-`STREAM=true` makes `play` start without downloading. yt-dlp pipes the audio into ffmpeg, which copies Opus as it is and converts anything else. Title, length, seek and loop still work. `vplay` always downloads, because video needs two streams merged.
+`STREAM=true` makes `play` start without downloading. yt-dlp pipes the audio into ffmpeg, which copies Opus as it is and converts anything else. The codec comes from yt-dlp, or from ffprobe when yt-dlp does not report one. Title, length, seek and loop still work. `vplay` always downloads, because video needs two streams merged.
 
 ## Assistant auto-join
 
@@ -90,6 +91,20 @@ Replies come from `locales/<code>.yml`. Copy `en.yml` to a new code, translate t
 ## Many chats
 
 Every chat has its own queue and call. `MAX_CHATS` caps active calls and `MAX_DOWNLOADS` caps parallel downloads.
+
+## Autoplay
+
+`autoplay on` keeps the music going. While a YouTube song plays, the next one is picked at random from YouTube's mix for it, skipping songs already played in that chat, and downloaded into the free slot. It only follows YouTube links, so local files and radio do not trigger it. `stop` ends it.
+
+## When ffmpeg runs
+
+Files ntgcalls reads itself need no ffmpeg process. Opus (ogg, webm, mka) is passed through untouched. mp3, aac, flac, alac, vorbis, wav and mp2 are decoded by ntgcalls itself. h264, vp8, vp9, av1 and hevc video are read directly.
+
+ffmpeg runs for:
+- `seek`, on any file (`replay` restarts from zero and does not need it)
+- `radio` and every other URL
+- `STREAM=true`
+- formats ntgcalls cannot read: WMA, raw AC-3, mpeg4 video
 
 ## Auto leave
 

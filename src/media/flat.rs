@@ -6,6 +6,7 @@ use serde::Deserialize;
 use super::ytdlp::{base, exec};
 use crate::config::Dl;
 
+const RELATED: usize = 20;
 const LIMIT: Duration = Duration::from_secs(60);
 
 pub struct Hit {
@@ -24,6 +25,10 @@ struct Row {
 
 pub async fn search(dl: &Dl, query: &str, count: usize) -> Result<Vec<Hit>> {
     run(dl, &format!("ytsearch{count}:{query}"), count).await
+}
+
+pub async fn related(dl: &Dl, id: &str) -> Result<Vec<Hit>> {
+    run(dl, &super::youtube::mix_url(id), RELATED).await
 }
 
 pub async fn list(dl: &Dl, url: &str) -> Result<Vec<Hit>> {

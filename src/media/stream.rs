@@ -9,6 +9,7 @@ use super::ytdlp::{AUDIO, base, exec};
 use crate::config::Config;
 use crate::player::track::{Stream, Track};
 
+const PROBE: Duration = Duration::from_secs(10);
 const LIMIT: Duration = Duration::from_secs(30);
 
 pub struct Probe {
@@ -53,18 +54,44 @@ pub async fn probe(cfg: &Config, query: &str) -> Result<Probe> {
     let page = row
         .webpage_url
         .or_else(|| query.starts_with("http").then(|| query.to_owned()));
+    let url = row.url.clone().unwrap_or_default();
+    let copy = is_opus(cfg, row.acodec.as_deref(), &url).await;
     Ok(Probe {
-        url: row.url.unwrap_or_default(),
+        url,
         page: page.context("no page link for this result")?,
         title: row.title.unwrap_or_else(|| "unknown".into()),
         length: row
             .duration
             .filter(|d| *d > 0.0)
             .map(Duration::from_secs_f64),
-        copy: row.acodec.as_deref() == Some("opus"),
+        copy,
         live: row.is_live.unwrap_or(false),
         thumb: thumb::best(row.thumbnail, &row.thumbnails),
     })
+}
+
+async fn is_opus(cfg: &Config, acodec: Option<&str>, url: &str) -> bool {
+    match acodec {
+        Some("opus") => true,
+        Some(other) if other != "none" => false,
+        _ => codec_of(cfg, url).await.as_deref() == Some("opus"),
+    }
+}
+
+async fn codec_of(cfg: &Config, url: &str) -> Option<String> {
+    if url.is_empty() {
+        return None;
+    }
+    let mut cmd = tokio::process::Command::new(&cfg.bins.ffprobe);
+    cmd.args(["-v", "error", "-select_streams", "a:0"])
+        .args(["-show_entries", "stream=codec_name", "-of", "csv=p=0"])
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
+    let out = tokio::time::timeout(PROBE, cmd.output()).await.ok()?.ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
 impl Probe {

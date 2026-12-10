@@ -80,6 +80,11 @@ pub async fn run(ctx: Arc<Ctx>) {
     }
 }
 
+#[cfg(test)]
+pub fn parse_for_tests(text: &str) -> Option<cmd::Cmd<'_>> {
+    cmd::parse(text, &['.', '/'])
+}
+
 async fn handle(ctx: &Ctx, msg: &IncomingMessage) {
     let Some(text) = msg.text() else { return };
     let Some(cmd) = cmd::parse(text, &ctx.cfg.prefixes) else {

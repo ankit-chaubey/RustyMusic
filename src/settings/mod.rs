@@ -20,6 +20,8 @@ pub struct Chat {
     pub clean: bool,
     #[serde(default)]
     pub auth: Vec<i64>,
+    #[serde(default)]
+    pub autoplay: bool,
 }
 
 impl Default for Chat {
@@ -29,6 +31,7 @@ impl Default for Chat {
             lang: english(),
             clean: false,
             auth: Vec::new(),
+            autoplay: false,
         }
     }
 }

@@ -1,4 +1,5 @@
 mod alone;
+mod auto;
 mod backlog;
 mod ctl;
 mod events;
