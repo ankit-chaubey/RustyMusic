@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ankit Chaubey <ankitchaubey.dev@gmail.com>
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
 pub fn video_id(url: &str) -> Option<String> {
     let rest = url.split("://").nth(1)?;
     let (host, path) = rest.split_once('/')?;

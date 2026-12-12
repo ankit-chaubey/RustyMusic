@@ -117,3 +117,7 @@ The account leaves when the queue is empty, or when nobody else is in the voice 
 ## Access
 
 The userbot account always works. Add other user ids to `SUDO_IDS`, or set `PUBLIC=true` to let everyone use it.
+
+## License
+
+Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.

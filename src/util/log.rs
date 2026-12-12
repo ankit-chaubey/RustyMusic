@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Ankit Chaubey <ankitchaubey.dev@gmail.com>
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
 use tracing_subscriber::EnvFilter;
 
 pub fn init(level: &str) {
