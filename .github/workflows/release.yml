@@ -1,0 +1,100 @@
+name: release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  BIN: rustymusic
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
+  build:
+    name: ${{ matrix.target }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          package="$BIN-$short-$TARGET"
+          mkdir -p "dist/$package"
+          cp -r README.md LICENSE-MIT LICENSE-APACHE .env.example locales "dist/$package/"
+          cd dist
+          if [[ "$TARGET" == *windows* ]]; then
+            cp "../target/$TARGET/release/$BIN.exe" "$package/"
+            7z a "$package.zip" "$package"
+          else
+            cp "../target/$TARGET/release/$BIN" "$package/"
+            tar -czf "$package.tar.gz" "$package"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BIN }}-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Prepare release
+        id: meta
+        run: |
+          short="${GITHUB_SHA::7}"
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          sed -e "s|@SHORT@|$short|g" -e "s|@TAG@|build-$short|g" -e "s|@REPO@|$GITHUB_REPOSITORY|g" \
+            .github/release-notes.md > notes.md
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: build-${{ steps.meta.outputs.short }}
+          target_commitish: ${{ github.sha }}
+          name: Rusty Music ${{ steps.meta.outputs.short }}
+          body_path: notes.md
+          generate_release_notes: true
+          files: dist/*
+          fail_on_unmatched_files: true
