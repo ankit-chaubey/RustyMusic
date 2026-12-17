@@ -363,9 +363,9 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferogram"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eaa0b4c8e09fbbc7fe378214df96e91b507104a38e7836780700c03c520dd59c"
+checksum = "9b5610e7d184bb2a9db5ef8ea7e5e0df2542748012ffa1fef9d8caa0ddd4a21c"
 dependencies = [
  "base64",
  "chrono",
@@ -394,9 +394,9 @@ dependencies = [
 
 [[package]]
 name = "ferogram-connect"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "039f9dad353ec0d377c93b40474fc3f0e8567af2c6df1cea368854bc2b2b30d5"
+checksum = "34be1d53371ad9cdc87a47a355b9009680f9dc9ace268941a78f7842a23f67ee"
 dependencies = [
  "ferogram-crypto",
  "ferogram-mtproto",
@@ -409,9 +409,9 @@ dependencies = [
 
 [[package]]
 name = "ferogram-crypto"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84d996fd2a5cedb960634a028774f95d0f37ab4ce6d68742bec1b987370a411d"
+checksum = "c92a671c722a797bd5e68b7b260767b3739779c7e322a4d29bd48f72e086d78c"
 dependencies = [
  "aes",
  "ctr",
@@ -427,9 +427,9 @@ dependencies = [
 
 [[package]]
 name = "ferogram-msgbox"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9561ea5eb99eb6a619c1529685e0ae35e0f94fa518be967a48254e64839844a1"
+checksum = "0ef1780066349c1b5b692cfc4a4dacfe1784441f438519744d0d6e9101c04dab"
 dependencies = [
  "ferogram-tl-types",
  "tracing",
@@ -437,9 +437,9 @@ dependencies = [
 
 [[package]]
 name = "ferogram-mtproto"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "743134cad60203c98b96f6ad0eeb6d21891b5fa34519d2346c3a3e957031ef90"
+checksum = "db31c0b5b3dc1071172d07d66f8e5fc83a19777aca185e1c2be34df7d87aba7f"
 dependencies = [
  "ferogram-crypto",
  "ferogram-tl-types",
@@ -450,9 +450,9 @@ dependencies = [
 
 [[package]]
 name = "ferogram-mtsender"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7b4fbe693ddd89bd3128b22e0b913b348bc733010200c29d4195969bfc41efa"
+checksum = "bed5aa219b4a4bbc4caace4d9ada41772aa456ebcc109187029db3cb99695dbd"
 dependencies = [
  "ferogram-connect",
  "ferogram-crypto",
@@ -465,18 +465,18 @@ dependencies = [
 
 [[package]]
 name = "ferogram-parsers"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26d5da3d734f7066be10af60f5986c07b7390e9a8c675421060a73970e3c7e55"
+checksum = "457e89318b9c847ca7e0d28a49ce6512a56e79d722a3222f14855c6c79368032"
 dependencies = [
  "ferogram-tl-types",
 ]
 
 [[package]]
 name = "ferogram-session"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ac0302ba6385fe780c9268fb33f3fa7896a13bd690ad318f7b0243d50046e41"
+checksum = "b4bcff228faa86985bd0df941e7c573fca0a8791fd886aaf3080421c866def6a"
 dependencies = [
  "base64",
  "thiserror",
@@ -485,24 +485,24 @@ dependencies = [
 
 [[package]]
 name = "ferogram-tl-gen"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d15abc7a401750d21eaec6e94e41f135305d481e1d8c885b347584d8ad6a5c33"
+checksum = "bf77988d1fd2fbb800470ed6512fcf31f779ba8bcaa4c6c61fa60bbe5e8e2801"
 dependencies = [
  "ferogram-tl-parser",
 ]
 
 [[package]]
 name = "ferogram-tl-parser"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ecf4af4408d7d82a235f7c9ec9c35a2f8b2488b24e28411b86c07c49804ae95"
+checksum = "d50abcf1dc9e9e40c4f7ab5a99f1895630b59c4fb90c181cf2cae79d51f26b0f"
 
 [[package]]
 name = "ferogram-tl-types"
-version = "0.6.8"
+version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c5e568584352654c05591a66975bef70bb8894b5737f7c14ecccafdc16a80f50"
+checksum = "d6f5d393f0399eeefddf3ff07f7ebd04c50cede3b557f6bc74771aca7ea04c42"
 dependencies = [
  "ferogram-tl-gen",
  "ferogram-tl-parser",
@@ -989,9 +989,9 @@ dependencies = [
 
 [[package]]
 name = "ntgcalls"
-version = "4.0.0-beta07"
+version = "4.0.0-rc02"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85186998a164af6d8f89e806d8d32ae4bb3555432683c4a11b159e1818b9ff14"
+checksum = "d7272e0ff9f16d9072901db7cf39eb138b9db6f70746176c004b9c726ff96414"
 dependencies = [
  "log",
  "ntgcalls-sys",
@@ -1000,9 +1000,9 @@ dependencies = [
 
 [[package]]
 name = "ntgcalls-sys"
-version = "4.0.0-beta07"
+version = "4.0.0-rc02"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a29e22fde2b3580c9d68eed48e953a948f2791fb8aad30041247e9b5e9f7b64e"
+checksum = "f467d21f24393a3e61dd1aa63919584c4812e9ef4f4fe1a82acf9502e7479d5a"
 dependencies = [
  "ureq",
  "zip",
@@ -1449,9 +1449,9 @@ dependencies = [
 
 [[package]]
 name = "tgcalls"
-version = "0.4.0-beta4"
+version = "0.4.0-rc2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0eba779b8bf3c57d6ec7d55687ae991c1f7c6ca51ae5423c95f870fc27ad9231"
+checksum = "80f1249572b2dde6b6d5c30c0b4eae57477f880d40228aacd2269b03cd70c37a"
 dependencies = [
  "ferogram",
  "ntgcalls",
